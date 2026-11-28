@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>3D 飞行棋 · M4.5b 布局重排</title>
+    <link rel="stylesheet" href="./src/style.css" />
+    <!-- 兜底：脚本没跑起来（浏览器不支持 importmap / JS 报错 / 模块加载失败）时，
+         直接在页面上说清楚，而不是让人对着点不动的按钮猜。 -->
+    <script>
+      ;(function () {
+        function report(msg, extra) {
+          try {
+            console.error('[boot]', msg, extra || '')
+            fetch('/__log', {
+              method: 'POST',
+              body: JSON.stringify({ msg: msg, extra: extra || null, ua: navigator.userAgent, href: location.href }),
+            })
+          } catch (e) {}
+        }
+        function show(msg) {
+          report(msg)
+          var box = document.getElementById('boot-error')
+          if (!box) {
+            box = document.createElement('div')
+            box.id = 'boot-error'
+            ;(document.body || document.documentElement).appendChild(box)
+          }
+          box.textContent = '⚠ ' + msg
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target
+            if (t && t !== window && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+              show('文件加载失败：' + (t.src || t.href) + '（请确认本地服务器还在跑）')
+            } else if (e.message) {
+              show('脚本报错：' + e.message + (e.lineno ? '（第 ' + e.lineno + ' 行）' : ''))
+            }
+          },
+          true,
+        )
+        window.addEventListener('unhandledrejection', function (e) {
+          show('脚本报错：' + (e.reason && (e.reason.message || e.reason)))
+        })
+        if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) {
+          show('这个浏览器不支持 importmap（需要 Chrome/Edge 89+、Firefox 108+、Safari 16.4+），请换 Chrome 打开')
+        }
+        // WebGL 不可用（显卡被拉黑 / 关了硬件加速 / websgl.disabled）时，棋盘一定画不出来
+        try {
+          var probe = document.createElement('canvas')
+          var gl = probe.getContext('webgl2') || probe.getContext('webgl')
+          if (!gl) show('你的浏览器没有可用的 WebGL（3D 画不出来）。Firefox 请在 about:config 里把 webgl.disabled 设为 false / 打开「硬件加速」后重开浏览器')
+        } catch (err) {
+          show('创建 WebGL 失败：' + err.message)
+        }
+        // 6 秒后游戏还没初始化 → 说明模块没加载成功
+        setTimeout(function () {
+          if (!window.__flight && !document.getElementById('boot-error')) {
+            show('脚本没有跑起来（6 秒内没初始化）。用 Chrome 打开，并按 ⌥⌘I 看 Console 的第一条红字')
+          }
+        }, 6000)
+      })()
+    </script>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="toast" class="toast hidden"></div>
+    <!-- R14 终极之战：气泡先出现在「提示条」的位置，停一会儿再飞到左上角掷骰子面板下方常驻，直到本局结束 -->
+    <div class="sudden-tip hidden" id="sudden-tip">🏁 终极之战 · 掷出 6 直达终点</div>
+
+    <div id="hud">
+      <!-- 开局设置 -->
+      <div class="panel" id="setup">
+        <div class="title">3D 飞行棋</div>
+        <div class="field">
+          <span>几个人玩</span>
+          <div class="seg" id="seg-players">
+            <button data-v="2">2 人</button>
+            <button data-v="3">3 人</button>
+            <button data-v="4" class="on">4 人</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>每人几枚</span>
+          <div class="seg" id="seg-pieces">
+            <button data-v="2">2 枚</button>
+            <button data-v="3">3 枚</button>
+            <button data-v="4" class="on">4 枚</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>棋子主题</span>
+          <div class="seg" id="seg-pawn">
+            <button data-v="animal">小动物</button>
+            <button data-v="classic" class="on">小人物</button>
+          </div>
+        </div>
+        <div class="eta" id="eta"></div>
+        <div class="start-row">
+          <button class="primary big" id="btn-start">开始游戏</button>
+          <button class="primary board-btn" id="btn-board">排行榜</button>
+        </div>
+      </div>
+
+      <!-- 左上角：每队信息条（顶上那行就是「谁在走 + 等对方 N 秒」，和队伍条合成一块）
+           必须包一层 .top-stack —— #hud 是 space-between，多一个直接子元素会被甩到屏幕中间去。
+           宽度是写死的：用户名再长也只在格子里省略号，不会把面板撑长（用户实际踩到过）。 -->
+      <div class="top-stack">
+        <div class="panel hidden" id="team-panel">
+          <div class="turn" id="turn-line">
+            <span class="dot" id="turn-dot"></span>
+            <span class="turn-who"><b class="ellip" id="turn-name">红队</b><span id="turn-suffix"> 的回合</span></span>
+            <span class="turn-net" id="turn-net"></span>
+            <span class="rank" id="turn-rank"></span>
+          </div>
+          <!-- 每队一条：色条 + 头像 + 用户名 + 进度（到家几枚/共几枚）
+               轮到谁，那一条就放大 + 亮起来。手机竖屏自动换成一条横排，不挡棋盘 -->
+          <div class="teams" id="team-list"></div>
+        </div>
+      </div>
+
+      <!-- 对局中 · 骰子 + 掷骰子 + 帮我选：挪到页面正下方，离拇指最近
+           （手机上原来在左上角，单手根本够不着） -->
+      <div class="panel hidden" id="turn-panel">
+        <div class="dicerow">
+          <div class="dice" id="dice">–</div>
+          <button class="primary" id="btn-roll">掷骰子</button>
+          <button id="btn-auto" title="自动挑一枚能走的棋子">帮我选</button>
+        </div>
+      </div>
+
+      <!-- 对局中 · 面板 B：镜头 / 音效（联机模式下没有重开和返回主页 —— 防误触把整局弄没）
+           从「正下方居中」挪到左下角，跟右下方的骰子键分开，不抢拇指位 -->
+      <div class="panel hidden" id="tool-panel">
+        <button id="btn-cam" class="on" title="自动镜头：跟着掷骰 / 轮到谁 / 走子 / 飞越；拖一下画面就交还手动">镜头 自动</button>
+        <button id="btn-sound" title="音效开关（和设置面板里那一行是同一个开关）">音效 开</button>
+        <button id="btn-restart">重开</button>
+        <button id="btn-home">返回主页</button>
+      </div>
+
+      <!-- 设置入口：右上角一个小按钮（不占底部工具条的位置） -->
+      <button id="btn-settings" class="settings-btn" title="设置（音效 / 低画质 / 镜头 / 横屏）">设置</button>
+
+      <!-- M0 调试用：点格子的信息条。正式游戏默认隐藏，按 I 或网址加 ?info=1 才显示 -->
+      <div class="info hidden" id="info"></div>
+      <div class="fps" id="fps"></div>
+    </div>
+
+    <!-- 设置弹层：音效 / 低画质 / 自动镜头 / 横屏提示 统一一个入口 -->
+    <div class="settings hidden" id="settings">
+      <div class="set-card">
+        <div class="set-hd">设置</div>
+        <button class="set-row" id="set-sound"><span>音效</span><b>开</b></button>
+        <button class="set-row" id="set-quality">
+          <span>低画质<small>省电 · 手机会更顺</small></span><b>关</b>
+        </button>
+        <button class="set-row" id="set-cam"><span>自动镜头</span><b>开</b></button>
+        <button class="set-row" id="set-landscape">
+          <span>横屏<small>把画面转 90°（竖着玩更顺就别开）</small></span><b>关</b>
+        </button>
+        <!-- 联机房间里才有：只有房主看得见（回房间页并结束这一局） -->
+        <button class="set-row danger hidden" id="set-quit"><span>退出房间<small>结束这一局，回到房间页</small></span><b>›</b></button>
+        <!-- 版本号：用户看不到「改没改」就以为没更新，放这里能一眼对时间 -->
+        <div class="set-ver" id="set-ver">3D 飞行棋 · M4.5b · 布局重排</div>
+        <button class="set-close" id="set-close">关闭</button>
+      </div>
+    </div>
+
+    <!-- 房间（联机 M4）：4 个座位（红黄蓝绿）+ 观战席 + 房主配置区。内容由 src/ui/room.js 渲染 -->
+    <div class="room hidden" id="room"></div>
+
+    <!-- 联机连接状态（只有断线/重连时才出现，平时完全看不见） -->
+    <div class="net-badge" id="net-badge"></div>
+
+    <!-- 结算：奖牌 / 头像 / 队伍名 / 踩人次数 / 飞越次数（4 人局的第 4 名不占榜，但照样记进排行榜） -->
+    <div class="result hidden" id="result">
+      <h2>本局结束 🎉</h2>
+      <div class="rs-table" id="result-list"></div>
+      <div class="rs-meta" id="result-meta"></div>
+      <div class="result-btns">
+        <button class="primary big" id="btn-again">再来一局</button>
+        <button id="btn-result-home">回主页</button>
+      </div>
+    </div>
+
+    <!-- 排行榜（本地记录）：头像 + 名字 + 2/3/4 人局各自的名次 -->
+    <div class="board hidden" id="board">
+      <div class="board-card">
+        <div class="set-hd">排行榜</div>
+        <ul class="board-list" id="board-list"></ul>
+        <div class="board-tip">
+          <span>积分按每局排名累加，场均 = 总积分 ÷ 总局数</span>
+          <span>4人局 = 3/2/1/0 分，3人局 = 2/1/0 分，2人局 = 1/0 分</span>
+        </div>
+        <div class="board-foot">
+          <button class="set-close" id="board-close">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

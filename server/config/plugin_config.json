@@ -1,0 +1,9 @@
+{
+  "addr": ":8090",
+  "webRoot": "..",
+  "instanceId": "flightchess",
+  "pubkey": "config/plugin_jwt.pub.pem",
+  "turnTimeoutSeconds": 30,
+  "seatGraceSeconds": 30,
+  "dataDir": "data"
+}

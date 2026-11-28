@@ -1,0 +1,1689 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #e2f4ff;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: #33475b;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+}
+
+/* 左上角一摞（回合面板 + 每队信息条）：自己竖排，不参与 #hud 的 space-between */
+.top-stack {
+  pointer-events: none;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* 宽度随内容但**封顶**：短昵称保持紧凑，长昵称到顶就省略号，
+     不会一路把面板顶到屏幕中间（用户实际踩到过） */
+  width: max-content;
+  max-width: min(272px, 92vw);
+  min-width: 0;
+}
+
+/* 用户名可能很长（聊天室昵称没有长度上限）→ 一律单行省略号，绝不让面板被撑长 */
+.ellip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel {
+  pointer-events: auto;
+  align-self: flex-start;
+  max-width: min(460px, 92vw);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 8px 22px rgba(80, 120, 150, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  margin-left: 4px;
+  border-radius: 999px;
+  color: #fff;
+  background: #6ec6a0;
+  vertical-align: 2px;
+}
+
+.row {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+button {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #33475b;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #cfe3f0;
+  background: #fff;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+button:hover {
+  background: #f2faff;
+}
+
+/**
+ * 横屏开关：把整个页面转 90°。
+ * 元素尺寸换成 100vh × 100vw，然后绕左上角顺时针转 90°，再整体右移一个视口宽，
+ * 正好铺满原来的竖屏视口 —— 手机竖着拿也能看到横屏布局。
+ * 注意：body 一旦有 transform，里面所有 position: fixed 的元素都会相对 body 定位（正是我们要的），
+ * 但点选/投影坐标必须走 src/render/screen.js 换算，不能直接用 getBoundingClientRect。
+ */
+body.landscape {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vh;
+  height: 100vw;
+  transform-origin: 0 0;
+  transform: translateX(100vw) rotate(90deg);
+}
+
+/* 设置面板的「关闭」是绿底按钮：hover 时别把底色刷成白（看着像坏了），只让它亮一点点 */
+.set-close:hover {
+  background: linear-gradient(180deg, #9fe3c0, #74d0a2);
+  filter: brightness(1.04);
+}
+
+button:active {
+  transform: scale(0.96);
+}
+
+.chip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eaf6ff;
+  color: #4a7ea3;
+}
+
+.info {
+  pointer-events: none;
+  align-self: center;
+  margin-top: auto;
+  margin-bottom: 52px; /* 让开最下方的工具条（info 只在按 I / ?info=1 时出现） */
+  max-width: min(720px, 94vw);
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-align: center;
+  color: #33475b;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 8px 22px rgba(80, 120, 150, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.info:empty {
+  display: none;
+}
+
+.fps {
+  position: fixed;
+  right: 12px;
+  bottom: 10px;
+  font-size: 11px;
+  color: #8ba4b8;
+  font-variant-numeric: tabular-nums;
+}
+
+#boot-error {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 100;
+  max-width: min(560px, 92vw);
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: #fff;
+  background: #e0576f;
+  box-shadow: 0 10px 26px rgba(180, 60, 80, 0.3);
+}
+
+@media (max-width: 520px) {
+  .info {
+    font-size: 12.5px;
+    padding: 9px 12px;
+  }
+}
+
+/* ---------------- M1：对局 UI ---------------- */
+.hidden {
+  display: none !important;
+}
+
+button.primary {
+  background: linear-gradient(180deg, #7fd3a8, #58bd8d);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(88, 189, 141, 0.35);
+}
+
+button.primary:hover {
+  background: linear-gradient(180deg, #8ddcb4, #63c797);
+}
+
+button.primary:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+button.big {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  font-size: 15px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #eef7fd;
+}
+
+.seg button {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.seg button.on {
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(80, 120, 150, 0.18);
+  color: #2f7d5b;
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f2728c;
+  box-shadow: 0 0 0 3px rgba(242, 114, 140, 0.22);
+}
+
+.rank {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b08b2f;
+}
+
+.dicerow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.dice {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #33475b;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: inset 0 -4px 0 rgba(120, 160, 190, 0.18), 0 6px 14px rgba(80, 120, 150, 0.16);
+}
+
+.dice.rolling {
+  animation: diceShake 0.16s linear infinite;
+  color: #8ba4b8;
+}
+
+@keyframes diceShake {
+  0% { transform: translate(0, 0) rotate(-4deg); }
+  50% { transform: translate(1px, -2px) rotate(5deg); }
+  100% { transform: translate(-1px, 1px) rotate(-2deg); }
+}
+
+/* 骰子 + 掷骰子 + 帮我选：页面正下方居中（手机单手握得住） */
+#turn-panel {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  /* fixed + left:50% 时 shrink-to-fit 只给半屏宽 → 用 max-content 钉成一行 */
+  width: max-content;
+  max-width: 96vw;
+  padding: 8px 10px;
+  border-radius: 16px;
+}
+
+#turn-panel .dicerow {
+  gap: 8px;
+}
+
+/* ---------- 每队信息条（回合面板正下方）----------
+   桌面：竖排，一队一行；轮到谁那一行放大 + 亮起，其余压暗。
+   手机：换成一条横排（高度 ~34px），几乎不挡棋盘 —— 见文件末尾的媒体查询。 */
+#team-panel {
+  padding: 6px 7px 7px;
+  border-radius: 14px;
+  /* 180px 是「红队 0/4 ●●●●」不显空的下限；上限交给 .top-stack */
+  min-width: min(180px, 92vw);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 顶上那行 = 「谁在走 · 等对方 N 秒 · 第几名」（原来在单独的回合面板里） */
+#team-panel .turn {
+  gap: 6px;
+  padding: 0 2px 1px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+#team-panel .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+#team-panel .turn-who {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 2px;
+}
+
+#team-panel .turn-who b {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+#turn-suffix {
+  flex: none;
+  font-size: 11.5px;
+  color: #8b9aa8;
+  white-space: nowrap;
+}
+
+#team-panel .turn-net {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+#team-panel .rank {
+  flex: none;
+  font-size: 11px;
+}
+
+#team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.team-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px 3px 8px;
+  border-radius: 9px;
+  /* 左侧色条用 inset 阴影画，不用 border：改宽度不会推动布局 */
+  box-shadow: inset 3px 0 0 var(--tc);
+  background: rgba(255, 255, 255, 0.55);
+  opacity: 0.72;
+  transform-origin: left center;
+  transition: transform 180ms ease, opacity 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.team-row.on {
+  opacity: 1;
+  transform: scale(1.06);
+  background: var(--tcl);
+  box-shadow: inset 5px 0 0 var(--tc), 0 3px 10px rgba(80, 120, 150, 0.18);
+}
+
+.team-bar {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--tc);
+}
+
+.team-face {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.team-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.team-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #3d4f60;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-row.on .team-name {
+  color: var(--tc);
+}
+
+.team-prog {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #8b9aa8;
+}
+
+.team-row.on .team-prog {
+  color: #4d6070;
+}
+
+.team-dots {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+.team-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(120, 140, 160, 0.3);
+}
+
+.team-dots i.on {
+  background: var(--tc);
+}
+
+.team-rank {
+  flex: none;
+  font-size: 11px;
+}
+
+#turn-panel .dice {
+  width: 46px;
+  height: 46px;
+  font-size: 22px;
+  border-radius: 12px;
+}
+
+#btn-roll {
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 14px;
+  /* 「等 某某某」里的昵称可能很长：钳住宽度，超了省略号 */
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 「帮我选」：紧挨在「掷骰子」右边，比它小一号，但有颜色填充（一眼能看出能点） */
+#btn-auto {
+  flex: none;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8dc8f0, #5fa9e0);
+  box-shadow: 0 3px 9px rgba(90, 160, 220, 0.32);
+}
+
+#btn-auto:hover {
+  background: linear-gradient(180deg, #9ad2f5, #6cb3e6);
+}
+
+#btn-auto:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+/* 面板 B：左下角一小撮（镜头 / 音效 / 重开 / 返回主页）。
+   竖着排：正下方居中的位置让给「掷骰子」，拇指不用横跨整屏。 */
+#tool-panel {
+  pointer-events: auto;
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  max-width: 40vw;
+}
+
+#tool-panel button {
+  font-size: 11.5px;
+  padding: 5px 9px;
+  border-width: 1.2px;
+}
+
+#btn-cam.on {
+  color: #227a8a;
+  background: #e4faf6;
+  border-color: #a9e5da;
+}
+
+/* 队伍符号：白色实心字符（黄队的 ★ 压在黄底上也能看清），比 emoji 粗且可控 */
+.team-sym {
+  color: #fff;
+  font-weight: 900;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.35);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 16%;
+  transform: translateX(-50%);
+  /* fixed + left:50% 时浏览器的 shrink-to-fit 只给「半个视口」的可用宽度，
+     手机上（400px→200px）稍微长一点的提示就被折成两行。下面两条把它钉成一行。 */
+  width: max-content;
+  max-width: 92vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(52, 84, 104, 0.86);
+  box-shadow: 0 10px 26px rgba(40, 70, 90, 0.28);
+  pointer-events: none;
+  z-index: 30;
+  animation: toastIn 0.22s ease;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.result {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: rgba(226, 244, 255, 0.72);
+  backdrop-filter: blur(6px);
+  z-index: 40;
+}
+
+.result h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  text-align: center;
+}
+
+/* 结算表：奖牌 / 头像 / 队伍名 / 踩人次数 / 飞越次数 */
+.rs-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(80, 120, 150, 0.22);
+}
+
+.rs-row {
+  display: grid;
+  grid-template-columns: 26px 28px minmax(56px, 1fr) 42px 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rs-row + .rs-row {
+  border-top: 1.5px dashed #eaf4fa;
+}
+
+.rs-medal {
+  font-size: 17px;
+  line-height: 1;
+  text-align: center;
+}
+
+.rs-av {
+  font-size: 19px;
+  line-height: 1;
+  width: 28px;
+  height: 28px;
+  text-align: center;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.rs-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 数字列（踩 / 飞）右对齐，单位缩写压小一号 */
+.rs-num {
+  text-align: right;
+  font-size: 15px;
+  font-weight: 800;
+  color: #33475b;
+}
+
+.rs-num u {
+  margin-left: 2px;
+  text-decoration: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8ba4b8;
+}
+
+.rs-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6c8ba3;
+  text-align: center;
+}
+
+.result button {
+  justify-self: center;
+  min-width: 180px;
+}
+
+/* 手机（触屏 / 窄屏）：提示条原先在顶部会盖住对局面板，挪到页面最下方居中；电脑端不动 */
+@media (pointer: coarse), (max-width: 640px) {
+  .toast {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); /* 让开最下方的工具条 */
+    max-width: 94vw;
+    font-size: 13.5px; /* 略小一档，保证最长那句（踩子/三连6）也能一行放完 */
+    padding: 9px 15px;
+    text-align: center;
+  }
+}
+
+/* 手机：两块面板整体再小一档，别把棋盘上半截盖住 */
+@media (pointer: coarse), (max-width: 640px) {
+  #hud {
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  }
+  /* 底部骰子条：手机上再收一档，给左下的工具条让出宽度 */
+  #turn-panel {
+    max-width: calc(100vw - 96px);
+    padding: 6px 7px;
+    border-radius: 13px;
+  }
+  #turn-panel .dice {
+    width: 38px;
+    height: 38px;
+    font-size: 19px;
+    border-radius: 10px;
+  }
+  /* 每队信息条：手机竖屏换成一条横排（总高 ~34px），不竖着堆 4 行去盖跑道。
+     非当前回合只留「头像 + 进度」，轮到谁那张才把名字显示出来（够宽了）。
+     横排不缩放：缩放会把它撑出屏幕右边。 */
+  .top-stack {
+    gap: 5px;
+    /* 手机整条拉满宽：4 队平均分，不会右边留一截空 */
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
+  }
+  #team-panel {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    /* .panel 默认 align-self:flex-start（贴着左边、宽度随内容），
+       手机上要拉满整条，4 队才平均分 */
+    align-self: stretch;
+    padding: 4px 5px 5px;
+    border-radius: 11px;
+  }
+  /* 手机：顶上那行「谁在走 · N 秒」也收窄，字号小一档 */
+  #team-panel .turn {
+    padding: 0 1px;
+    font-size: 11.5px;
+  }
+  #team-panel .turn-who b {
+    font-size: 12px;
+  }
+  #turn-suffix {
+    font-size: 10.5px;
+  }
+  #team-panel .turn-net {
+    font-size: 10.5px;
+  }
+  /* 队伍条本身在手机上是横排一格一格 */
+  #team-list {
+    flex-direction: row;
+    gap: 3px;
+  }
+  .team-row {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 4px;
+    padding: 2px 5px 2px 6px;
+    box-shadow: inset 2.5px 0 0 var(--tc);
+  }
+  .team-row.on {
+    transform: none;
+    box-shadow: inset 4px 0 0 var(--tc), 0 2px 6px rgba(80, 120, 150, 0.16);
+  }
+  /* 手机：左侧色条 + 名字里的「红/黄/蓝/绿」已经说明队伍，符号省掉换宽度给名字 */
+  .team-bar {
+    display: none;
+  }
+  .team-face {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    font-size: 11.5px;
+  }
+  .team-name {
+    font-size: 11px;
+  }
+  .team-row.on .team-name {
+    font-size: 11.5px;
+  }
+  .team-dots {
+    display: none;
+  }
+  .team-prog {
+    font-size: 10.5px;
+    margin-left: auto;
+    letter-spacing: -0.02em;
+  }
+  #btn-roll {
+    padding: 9px 10px;
+    font-size: 13.5px;
+  }
+  #btn-auto {
+    padding: 7px 9px;
+    font-size: 11.5px;
+  }
+  #tool-panel {
+    gap: 5px;
+    padding: 5px 6px;
+    border-radius: 12px;
+  }
+  #tool-panel button {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+}
+
+@media (max-width: 520px) {
+  .panel {
+    max-width: 94vw;
+  }
+  .dice {
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+  }
+}
+
+/* ---------------- 设置入口 + 设置弹层（M2.7） ---------------- */
+/* 右上角一个小按钮：底部工具条已经很挤了，设置不跟它们抢位置 */
+.settings-btn {
+  pointer-events: auto;
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  right: 10px;
+  z-index: 25;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  color: #3c5a6b;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1.2px solid rgba(120, 160, 185, 0.5);
+  box-shadow: 0 4px 12px rgba(80, 120, 150, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+.settings {
+  position: fixed;
+  inset: 0;
+  /* 必须比房间页(45) / 结算页(40) / 排行榜(50) 都高：房间页的「设置」按钮就是打开这一层 */
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 26, 38, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.set-card {
+  width: min(330px, 88vw);
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 18px 44px rgba(20, 50, 70, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.set-hd {
+  font-size: 15px;
+  font-weight: 800;
+  color: #2b4a5c;
+  text-align: center;
+  margin-bottom: 3px;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1.2px solid rgba(120, 160, 185, 0.35);
+  background: #f4f9fc;
+  color: #33505f;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.set-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.set-row small {
+  font-size: 10px;
+  font-weight: 600;
+  color: #7d98a8;
+}
+
+.set-row b {
+  flex: none;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: #6a8494;
+  background: #e3edf3;
+}
+
+.set-row.on {
+  background: #e6f8f2;
+  border-color: #a9e5da;
+}
+
+.set-row.on b {
+  color: #1f7a5f;
+  background: #bdeedd;
+}
+
+.set-ver {
+  text-align: center;
+  font-size: 11px;
+  color: #b9b2ab;
+  padding: 4px 0 2px;
+}
+
+.set-close {
+  margin-top: 3px;
+  padding: 9px;
+  border-radius: 11px;
+  border: none;
+  background: linear-gradient(180deg, #7fd3a8, #58bd8d);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* ---------- 结算页两个出口 ---------- */
+.result-btns {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* 主页底部：「开始游戏」+ 右边的黄色小一号「排行榜」 */
+/* 开局时长提示（M3-D）：跟着「人数 × 枚数」变，只说时长，不做长短评判 */
+.eta {
+  margin-top: 12px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  background: #f2f8fc;
+  color: #6d8ca1;
+  transition: background 0.2s, color 0.2s;
+}
+
+.start-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.start-row button.big {
+  flex: 1 1 auto;
+  margin-top: 0;
+  width: auto;
+}
+
+/* 黄色填充，比开始游戏窄一点、矮一点（次级入口，但一眼能看到） */
+button.board-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  height: 34px; /* 比「开始游戏」矮一截：次级入口但一眼能看到 */
+  padding: 0 13px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  border-color: transparent;
+  color: #6b4a12;
+  background: linear-gradient(180deg, #ffdc7d, #f7c948);
+  box-shadow: 0 4px 12px rgba(247, 201, 72, 0.36);
+}
+
+button.board-btn:hover {
+  background: linear-gradient(180deg, #ffe494, #f9d264);
+}
+
+/* ---------- 排行榜（A4）：头像 + 名字 + 2/3/4 人局各自的名次 ---------- */
+.board {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 24px 16px;
+  background: rgba(226, 244, 255, 0.72);
+  backdrop-filter: blur(6px);
+  z-index: 50;
+}
+
+.board-card {
+  width: min(420px, 94vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(80, 120, 150, 0.24);
+}
+
+.board-card .set-hd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.board-card .set-hd small {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8ba4b8;
+}
+
+.board-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bd-item {
+  border-radius: 12px;
+  background: #f4fbff;
+  border: 1.5px solid #e2f0f9;
+}
+
+.bd-item.top {
+  background: #fffbea;
+  border-color: #ffe6a3;
+}
+
+.bd-row {
+  display: grid;
+  grid-template-columns: 16px 26px 1fr auto;
+  grid-template-areas: 'rank av name pts' 'cells cells cells cells';
+  gap: 4px 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+
+.bd-row:hover {
+  background: transparent;
+  filter: brightness(0.98);
+}
+
+.bd-rank {
+  grid-area: rank;
+  align-self: center;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #a9c2d3;
+}
+
+.bd-item.top .bd-rank {
+  color: #e0a516;
+}
+
+.bd-av {
+  grid-area: av;
+  font-size: 20px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.bd-name {
+  grid-area: name;
+  align-self: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: #33475b;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bd-pts {
+  grid-area: pts;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 15px;
+  font-weight: 800;
+  color: #2f8d6d;
+  line-height: 1.15;
+}
+
+/* 「28」和「分」必须同一行：数字和单位各自不换行，整块靠右 */
+.bd-score {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+/* 场均：总积分下面一行小字（只做参考，不参与排序） */
+.bd-pts em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #a9c2d3;
+  white-space: nowrap;
+}
+
+.bd-pts u,
+.bd-cells u,
+.bd-cells s {
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8ba4b8;
+  margin-left: 1px;
+}
+
+.bd-cells {
+  grid-area: cells;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bd-cells i {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #33475b;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #e2f0f9;
+}
+
+.bd-cells em {
+  font-style: normal;
+  color: #8ba4b8;
+  margin-right: 2px;
+}
+
+.bd-cells s {
+  color: #b8ccda;
+}
+
+/* 完整名次分布：默认收起，点一下这一行才展开 */
+.bd-detail {
+  display: none;
+  padding: 0 10px 8px;
+}
+
+.bd-item.open .bd-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bd-detail i {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c88a6;
+}
+
+.bd-empty {
+  padding: 22px 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #8ba4b8;
+}
+
+/* 底部两行积分说明（替换掉原来标题下面那句「本机记录 · 按名次积分排序」） */
+.board-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 6px;
+  border-top: 1.5px dashed #eaf4fa;
+  font-size: 10.5px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: #93aebe;
+  text-align: center;
+}
+
+.board-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.board-foot button {
+  flex: 1;
+}
+
+/* 手机竖屏提示条：放中间偏下，不挡两块面板 */
+@media (pointer: coarse), (max-width: 640px) {
+  .settings-btn {
+    font-size: 10.5px;
+    padding: 4px 8px;
+  }
+  .set-card {
+    padding: 12px;
+  }
+  .set-row {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .rs-table {
+    padding: 10px 14px;
+  }
+  .rs-row {
+    grid-template-columns: 24px 26px minmax(50px, 1fr) 38px 38px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .rs-medal {
+    font-size: 15px;
+  }
+  .rs-av {
+    font-size: 17px;
+    width: 26px;
+    height: 26px;
+  }
+  .rs-name {
+    font-size: 13.5px;
+  }
+  .rs-num {
+    font-size: 14px;
+  }
+  .result-btns {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .result-btns button {
+    min-width: 180px;
+  }
+  .board-card {
+    padding: 12px;
+    gap: 6px;
+  }
+  .bd-cells i {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+  .bd-av {
+    font-size: 18px;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* R14 终极之战：常驻气泡（起点 = 提示条位置，终点 = 左上角掷骰子面板下方的空白处） */
+.sudden-tip {
+  position: fixed;
+  z-index: 28;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #7a4a12;
+  background: linear-gradient(180deg, #fff3cf, #ffd98a);
+  border: 1.5px solid #edc469;
+  box-shadow: 0 8px 22px rgba(150, 110, 40, 0.24);
+  pointer-events: none;
+  /* 三个属性一起过渡：「飞」到左上角那一下 */
+  transition:
+    left 0.55s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------------- M4.1 房间页（4 座位 + 观战席 + 房主配置）---------------- */
+.room {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(226, 244, 255, 0.62);
+  backdrop-filter: blur(5px);
+}
+
+.room-card {
+  width: min(680px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(70, 110, 140, 0.24);
+}
+
+.room-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.room-code {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #4a7ea3;
+  background: #eaf6ff;
+}
+
+.room-hd-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.room-preview {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b3772b;
+  background: #fff3d8;
+}
+
+.room-set {
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
+/* 座位：桌面 1×4，窄屏 2×2 */
+.room-seats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 6px 8px;
+  border-radius: 14px;
+  border: 2px solid color-mix(in srgb, var(--c) 45%, #ffffff);
+  background: color-mix(in srgb, var(--c) 10%, #ffffff);
+  text-align: center;
+}
+
+.seat.empty {
+  cursor: pointer;
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+.seat.empty:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--c) 16%, #ffffff);
+}
+
+.seat.mine {
+  border-color: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent);
+}
+
+.seat-top {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--c) 70%, #2b3d4c);
+}
+
+.seat-crown {
+  font-size: 12px;
+}
+
+.seat-face {
+  font-size: 26px;
+  line-height: 1.1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 聊天室给的真头像（M4.3b）：图片走 /api/avatar 代理，圆角小方脸 */
+.seat-face-img {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.av-tiny {
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  object-fit: cover;
+  vertical-align: -2px;
+  background: #fff;
+}
+
+.seat-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat-me {
+  margin-left: 2px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: #8ba4b8;
+}
+
+.seat-state {
+  font-size: 11px;
+  color: #8ba4b8;
+}
+
+.seat-state.ok {
+  color: #2f7d5b;
+  font-weight: 700;
+}
+
+.seat-btn {
+  margin-top: 4px;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+/* 观战席 */
+.room-spect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #f6fbff;
+  font-size: 12px;
+}
+
+.room-spect b {
+  flex: none;
+  color: #5d7f95;
+}
+
+.room-spect-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: #5d7f95;
+}
+
+.room-spect-list i {
+  font-style: normal;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #dcecf7;
+}
+
+.room-spect-list em {
+  font-style: normal;
+  color: #a8bfd0;
+}
+
+.room-spect-me {
+  color: #2f7d5b !important;
+  border-color: #bfe6d3 !important;
+  font-weight: 700;
+}
+
+/* 房主 / 普通座位 / 观战者 三种底部区 */
+.room-host,
+.room-guest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5d7f95;
+  text-align: center;
+}
+
+.room-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #8ba4b8;
+  text-align: center;
+}
+
+.room-host .eta {
+  margin-top: 0;
+}
+
+button.primary.big.ghost {
+  background: #fff;
+  color: #2f7d5b;
+  border: 1.5px solid #a8dcc2;
+  box-shadow: none;
+}
+
+.room-fake {
+  align-self: center;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border-style: dashed;
+  color: #7d94a6;
+}
+
+/* 联机房间：工具条里不显示「重开 / 返回主页」（防误触把整局弄没） */
+body.mode-room #btn-restart,
+body.mode-room #btn-home {
+  display: none;
+}
+
+/* 测试用：切换当前操控的人（仅 ?room=1 预览模式出现） */
+.room-actas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: #8a6b32;
+  background: #fffaea;
+  border: 1px dashed #f0dcb0;
+}
+
+.room-actas b {
+  flex: none;
+  font-weight: 700;
+}
+
+.room-actas-list {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.room-actas-list button {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #7a5f2c;
+  background: #fff;
+  border: 1px solid #eadcbd;
+}
+
+.room-actas-list button.on {
+  font-weight: 700;
+  background: #ffe9b8;
+  border-color: #e0bd78;
+}
+
+.room-actas-list button.off {
+  opacity: 0.72;
+}
+
+/* 设置里的「退出房间」：红字，只有房主看得见（由 JS 控制 hidden） */
+.set-row.danger span {
+  color: #d9536b;
+}
+
+.set-row.danger b {
+  color: #d9536b;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .sudden-tip {
+    font-size: 12px;
+    padding: 7px 12px;
+  }
+  .room-card {
+    padding: 11px;
+    gap: 8px;
+    max-height: 94vh;
+  }
+  .room-seats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .seat-face {
+    font-size: 22px;
+  }
+  .seat-name {
+    font-size: 12px;
+  }
+}
+
+/* ---------------- 联机状态徽标（M4.4） ----------------
+   只有「正在连 / 断线重连中」时才显示，连上就消失，平时完全不挡界面。 */
+.net-badge {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translate(-50%, -12px);
+  z-index: 80;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #4a4a4a;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.net-badge.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.net-badge.bad {
+  background: rgba(255, 240, 214, 0.97);
+  color: #8a5a12;
+}
+
+/* 回合面板上的「轮到你 / 等对方」（只有联机模式会填字）
+   单机时它是空的 —— 用 :empty 彻底不占位，免得把 .turn 撑宽影响其它布局 */
+.turn-net {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9a9a9a;
+  white-space: nowrap; /* 「等对方 · 27 秒」不许折成两行 */
+}
+.turn-net:empty {
+  display: none;
+}
+.turn-net.mine {
+  color: #2f9e63;
+}
+/* 托管倒计时只剩最后 5 秒：变红提醒「再不点就替你走了」 */
+.turn-net.hurry {
+  color: #d9536b;
+}

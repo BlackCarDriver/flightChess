@@ -1,0 +1,14 @@
+# ---------- 运行时数据（榜单存档 / 测试残留）----------
+server/data/
+server/data-test/
+server/data-test-ui/
+
+# ---------- 真实接入密钥：绝不入库 ----------
+# 只提交 integration.example.json（占位值），真实 bridgeSecret 自己留着
+server/config/integration.json
+server/config/integration.remote.json
+
+# ---------- 杂项 ----------
+.DS_Store
+node_modules/
+*.log

@@ -1,0 +1,7 @@
+# 编译产物
+/flightchess-server
+/.net-check-server
+
+# 运行时数据（排行榜存档 / 测试存档）
+/data/
+/data-test/

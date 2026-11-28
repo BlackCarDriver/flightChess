@@ -1,0 +1,25 @@
+{
+  "name": "flight-chess-3d",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D 飞行棋（可爱风）· 零构建，浏览器原生 ES Module + 本地 vendor three.js",
+  "scripts": {
+    "serve": "node tools/serve.mjs 5599",
+    "plan": "node tools/board-plan.mjs",
+    "layout": "node tools/layout-check.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "visual": "node tools/visual-check.mjs",
+    "ascii": "node tools/ascii-view.mjs docs/screenshot-m0.png 100",
+    "check": "node tools/bundle-rules.mjs --check && node tools/board-plan.mjs && node tools/layout-check.mjs && node tools/rules-check.mjs && node tools/room-check.mjs && node tools/smoke.mjs && node tools/visual-check.mjs && node tools/room-ui-check.mjs && node tools/net-check.mjs && node tools/net-ui-check.mjs && node tools/iframe-check.mjs && node tools/play-check.mjs",
+    "rules": "node tools/rules-check.mjs",
+    "sim": "node tools/simulate.mjs 1000 4 --pieces 2,3,4",
+    "play": "node tools/play-check.mjs",
+    "room": "node tools/room-check.mjs && node tools/room-ui-check.mjs",
+    "bundle": "node tools/bundle-rules.mjs",
+    "server": "cd server && go run .",
+    "net": "node tools/net-check.mjs",
+    "net-ui": "node tools/net-ui-check.mjs",
+    "iframe": "node tools/iframe-check.mjs"
+  }
+}

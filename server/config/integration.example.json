@@ -1,0 +1,8 @@
+{
+  "chatroom": "http://127.0.0.1:4430",
+  "roomId": 0,
+  "integrationId": "intg_replace_me",
+  "bridgeSecret": "replace-with-bridge-secret",
+  "exchangeSecret": "replace-with-exchange-secret",
+  "secretVersion": 1
+}
